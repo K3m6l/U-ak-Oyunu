@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gökova & Türkiye Uçuş Simülatörü Pro</title>
+</head>
+<body>
+<div id="lightningFlash"></div>
+<div id="hud" class="p" style="display:none">
+ <div id="hudText"></div>
+ <div id="hudActions">
+  <button id="btnMenu">Menü</button>
+  <button id="btnBigMap">🗺️ Harita (M)</button>
+  <button id="btnFps">FPS (F)</button>
+  <button id="btnSmoke">Duman (G)</button>
+  <button id="btnDrop">Su (Space)</button>
+  <button id="btnFs">⛶ Tam Ekran</button>
+  <button id="btnMute">🔊 Ses</button>
+  <button id="btnReset">Pist (R)</button>
+ </div>
+</div>
+<div id="missionBox" class="p">
+ <b id="missionTitle"></b>
+ <div id="missionSub"></div>
+ <div id="waterBarWrap"><div id="waterBar"></div></div>
+</div>
+<div id="mapWrap">
+ <canvas id="map" width="240" height="240" title="Büyük Haritayı Aç (M)"></canvas>
+ <div id="hdgBadge">K · 000°</div>
+</div>
+<div id="wxWarn">⚡ FIRTINA BÖLGESİ · ROTA DIŞINA ÇIK!</div>
+<div id="msg"></div>
+<div id="stallWarn">⚠ DÜŞÜK HIZ · STALL!</div>
+<div id="fpsHud">
+ <div id="fpsHdg">HDG 000°</div>
+ <div id="fpsCenter">
+  <div id="fpsPitchLines"></div>
+  <div id="fpsHorizon"></div>
+  <div id="fpsCross"></div>
+  <div id="fpsSpd" class="fpsTape"></div>
+  <div id="fpsAlt" class="fpsTape"></div>
+ </div>
+</div>
+
+<!-- BÜYÜK HARİTA (M TUŞU) -->
+<div id="bigMapModal">
+ <div id="bigMapCard">
+  <div class="bmHead">
+   <h2>🗺️ Türkiye & Gökova Taktik Hava Navigasyon Haritası</h2>
+   <div class="bmLegend">
+    <span><i class="dot" style="background:#ef4444"></i>Fırtına & Yıldırım</span>
+    <span><i class="dot" style="background:#f97316"></i>Kasırga Girdabı</span>
+    <span><i class="dot" style="background:#38bdf8"></i>Kar Yağışı</span>
+    <span><i class="dot" style="background:#22d3ee"></i>Güvenli Rota</span>
+   </div>
+   <button id="btnCloseBigMap" class="sec" style="padding:6px 12px;font-size:12px">Kapat (M / Esc)</button>
+  </div>
+  <canvas id="bigMapCanvas" width="840" height="580"></canvas>
+  <div class="bmFoot">
+   <span id="bmRouteInfo">Haritada bir şehre tıklayarak otomatik fırtınadan kaçınan rota çizebilirsin.</span>
+   <div style="display:flex;gap:6px">
+    <button id="btnClearNav" class="sec" style="padding:5px 10px;font-size:11.5px">Rotayı Temizle</button>
+    <button id="btnRefreshWx" class="sec" style="padding:5px 10px;font-size:11.5px">Hava Cephelerini Yenile</button>
+   </div>
+  </div>
+ </div>
+</div>
+
+<!-- ANA MENÜ -->
+<div id="menu" class="overlay">
+ <div class="card">
+  <h1 class="title">
+   <span>✈️ Gökova & Türkiye Uçuş Simülatörü</span>
+   <div class="topStats">
+    <span class="moneyPill" id="menuMoney">💰 5.000 ₺</span>
+    <button id="btnMenuFs" class="sec" style="font-size:12px;padding:6px 10px">⛶ Tam Ekran</button>
+    <button id="btnMenuMute" class="sec" style="font-size:12px;padding:6px 10px">🔊 Ses Açık</button>
+   </div>
+  </h1>
+  <p class="sub">10 şehirli açık dünyada kariyer yap, kargo/yolcu taşı, fırtınalı yollardan kaçın ve yeni uçaklar satın al.</p>
+
+  <div class="tabs">
+   <button class="tabBtn active" data-tab="career">💼 Kariyer & Kargo</button>
+   <button class="tabBtn" data-tab="hangar">🛩️ Hangar & Uçak Mağazası</button>
+   <button class="tabBtn" data-tab="free">🌍 Açık Dünya (Serbest)</button>
+   <button class="tabBtn" data-tab="classic">🏆 Klasik Görevler</button>
+  </div>
+
+  <!-- SEKME 1: KARİYER & KARGO -->
+  <div class="tabPane" id="tab-career">
+   <div class="row" style="align-items:center;justify-content:space-between;margin-top:0">
+    <div>
+     <span class="secLabel" style="margin:0">Kalkış Havalimanı</span>
+     <select id="selStartCity"></select>
+    </div>
+    <div style="font-size:12px;color:#cde4f8;text-align:right">
+     Seçili Uçak: <b id="careerPlaneLabel" style="color:#ffd35a"></b><br>
+     <span id="careerCapLabel" style="font-size:11px;color:#8ad4ff"></span>
+    </div>
+   </div>
+   <div class="secLabel">Kargo & Yolcu Uçuş Kontratları (Yakın & Uzak Şehirler)</div>
+   <div class="mgrid" id="contractList"></div>
+  </div>
+
+  <!-- SEKME 2: HANGAR & MAĞAZA -->
+  <div class="tabPane" id="tab-hangar" style="display:none">
+   <div class="secLabel">Filo & Mağaza (Küçükten Dev Yolcu Uçaklarına — Arka Planda Önizlenir)</div>
+   <div class="pgrid" id="planeList"></div>
+   <div id="planeActionBox" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div id="planeDetailTxt" style="font-size:12.5px;line-height:1.45"></div>
+    <button id="btnBuyPlane" class="gold">Satın Al</button>
+   </div>
+  </div>
+
+  <!-- SEKME 3: AÇIK DÜNYA -->
+  <div class="tabPane" id="tab-free" style="display:none">
+   <div class="secLabel">Mevsim Seçimi</div>
+   <div class="pgrid" id="seasonList" style="margin-bottom:8px"></div>
+   <div class="secLabel">Küresel Hava Durumu</div>
+   <div class="pgrid" id="weatherList" style="margin-bottom:8px"></div>
+   <div class="row" style="align-items:center;gap:10px">
+    <select id="selFreeCity" style="flex:1"></select>
+    <button id="btnFree" style="flex:2;padding:11px 16px;font-size:15px">🌍 Açık Dünya Uçuşunu Başlat</button>
+   </div>
+  </div>
+
+  <!-- SEKME 4: KLASİK GÖREVLER -->
+  <div class="tabPane" id="tab-classic" style="display:none">
+   <div class="secLabel">Özel Akademi & Kurtarma Görevleri</div>
+   <div class="mgrid" id="missionList"></div>
+  </div>
+
+  <div class="ctrl">
+   <b>Kontroller:</b> <b>W/S</b> Gaz · <b>↓/↑</b> Burun · <b>←/→</b> Yatış/Dönüş · <b>Q/E</b> Dümen · <b>M</b> Büyük Harita &amp; Rota · <b>Space</b> Su Bırak · <b>G</b> Duman · <b>C</b> Kamera · <b>F</b> FPS Kokpit · <b>H</b> Hava · <b>V</b> Mevsim · <b>T/N</b> Zaman · <b>L</b> Işık · <b>R</b> Pist · <b>P</b> Duraklat · <b>Esc</b> Menü
+  </div>
+ </div>
+</div>
+
+<div id="deadOverlay">
+ <div id="deadCard">
+  <div id="deadTitle">ÖLDÜN</div>
+  <div id="deadReason"></div>
+  <div id="deadBtns">
+   <button id="btnDeadReset">Piste Dön (R)</button>
+   <button id="btnDeadMenu" class="sec">Ana Menü (Esc)</button>
+  </div>
+ </div>
+</div>
+
+<div id="resultModal" class="overlay">
+ <div id="resultCard" class="card">
+  <h2 id="resTitle"></h2>
+  <p id="resDesc"></p>
+  <div class="row" style="justify-content:center">
+   <button id="btnRetry">Yeniden Dene</button>
+   <button id="btnNext" style="display:none">Sonraki Görev</button>
+   <button id="btnBackMenu" class="sec">Ana Menü</button>
+  </div>
+ </div>
+</div>
+
+<div id="touch">
+<div><span></span><button data-k="ArrowUp">▲</button><span></span><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button></div>
+<div><button data-k="KeyW">Gaz+</button><button data-k="KeyM" data-once>Harita</button><button data-k="KeyC" data-once>Kam</button><button data-k="KeyS">Gaz−</button><button data-k="Space" data-once>Su</button><button data-k="KeyR" data-once>Pist</button></div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
