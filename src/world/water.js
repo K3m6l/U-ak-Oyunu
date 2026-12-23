@@ -1,15 +1,46 @@
 // Göller ve Gerstner dalgalı su shader'ı.
 import { state } from "../core/state.js";
 import { S, T, V, windUniform } from "../core/engine.js";
-import { lakes } from "./data.js";
-import { height } from "./terrain.js";
+import { clamp } from "../core/math.js";
+import { lakeRadiusAt, lakes } from "./data.js";
+import { groundAt } from "./terrain.js";
 
 /* --- GERSTNER SU SHADER'I --- */
 const WATER_Y = -14.0;
+// Dalgalar tek yerde tanımlı: hem shader hem fizik bunları kullanır, yoksa uçak görünen suya gömülür.
+const WAVES = [{
+  dx: 0.82,
+  dz: 0.57,
+  steep: 0.016,
+  len: 185,
+  spd: 16.5
+}, {
+  dx: -0.55,
+  dz: 0.83,
+  steep: 0.013,
+  len: 120,
+  spd: 13
+}].map(w => {
+  const l = Math.hypot(w.dx, w.dz);
+  return {
+    ...w,
+    dx: w.dx / l,
+    dz: w.dz / l
+  };
+});
+const waveScale = () => clamp(0.85 + windUniform.uWind.value * 0.28, 0.85, 2);
+// x, z: göl merkezine göre konum
 function waterWave(x, z, t) {
-  const wAmp = typeof windUniform !== 'undefined' ? Math.min(2.1, 0.85 + windUniform.uWind.value * 0.25) : 1.0;
-  return (Math.sin(x * 0.022 + t * 1.9) * 0.85 + Math.cos(z * 0.019 - t * 1.5) * 0.75 + Math.sin((x * 0.7 + z * 0.7) * 0.042 + t * 2.6) * 0.42) * wAmp;
+  const s = waveScale();
+  let y = 0;
+  for (const w of WAVES) {
+    const k = Math.PI * 2 / w.len;
+    y += w.steep * s / k * Math.sin(k * (w.dx * x + w.dz * z - w.spd * t));
+  }
+  return y;
 }
+const glf = v => v.toFixed(5);
+const wavesGlsl = WAVES.map(w => `gerstner(xz,vec2(${glf(w.dx)},${glf(w.dz)}),${glf(w.steep)}*wScale,${glf(w.len)},${glf(w.spd)},uTime)`).join('+');
 const waterUniforms = {
   uTime: {
     value: 0
@@ -78,7 +109,7 @@ const waterMat = new T.ShaderMaterial({
   }
   void main(){
    vec3 p=position;float wScale=clamp(0.85+uWind*0.28,0.85,2.0);vec2 xz=p.xz;
-   vec3 disp=gerstner(xz,normalize(vec2(0.82,0.57)),0.16*wScale,185.0,16.5,uTime)+gerstner(xz,normalize(vec2(-0.55,0.83)),0.13*wScale,120.0,13.0,uTime);
+   vec3 disp=${wavesGlsl};
    p+=disp;vec4 wp=modelMatrix*vec4(p,1.0);vWorldPos=wp.xyz;vGroundH=aGroundH;vWave=disp.y;vSteep=clamp(disp.y*0.25+0.35,0.0,1.0);
    gl_Position=projectionMatrix*viewMatrix*wp;
    #include <logdepthbuf_vertex>
@@ -112,27 +143,41 @@ const waterMat = new T.ShaderMaterial({
  `
 });
 for (const lk of lakes) {
-  const lg = new T.PlaneGeometry(lk[3] * 2.4, lk[3] * 2.4, 48, 48);
-  lg.rotateX(-Math.PI / 2);
-  const lp = lg.attributes.position,
-    lgh = new Float32Array(lp.count);
-  for (let i = 0; i < lp.count; i++) lgh[i] = height(lk[1] + lp.getX(i), lk[2] + lp.getZ(i));
-  lg.setAttribute('aGroundH', new T.BufferAttribute(lgh, 1));
+  // Su yüzeyi gölün kıyı çizgisini izler (kare olsaydı alçak arazinin üstünde havada kalırdı)
+  const RINGS = 24,
+    SEGS = 96,
+    lpos = [0, 0, 0],
+    lgh = [groundAt(lk[1], lk[2])],
+    lidx = [];
+  for (let r = 1; r <= RINGS; r++) for (let s = 0; s < SEGS; s++) {
+    const a = s / SEGS * Math.PI * 2,
+      rad = lakeRadiusAt(lk[1] + Math.cos(a), lk[2] + Math.sin(a), lk) * 1.04 * r / RINGS,
+      px = Math.cos(a) * rad,
+      pz = Math.sin(a) * rad;
+    lpos.push(px, 0, pz);
+    lgh.push(groundAt(lk[1] + px, lk[2] + pz));
+    const n = (s + 1) % SEGS,
+      cur = 1 + (r - 1) * SEGS;
+    if (r === 1) lidx.push(0, cur + n, cur + s);else {
+      const prev = cur - SEGS;
+      lidx.push(prev + s, prev + n, cur + s, prev + n, cur + n, cur + s);
+    }
+  }
+  const lg = new T.BufferGeometry();
+  lg.setAttribute('position', new T.Float32BufferAttribute(lpos, 3));
+  lg.setAttribute('aGroundH', new T.Float32BufferAttribute(lgh, 1));
+  lg.setIndex(lidx);
   const lm = new T.Mesh(lg, waterMat);
   lm.position.set(lk[1], lk[4], lk[2]);
   S.add(lm);
 }
 function waterSurfaceAt(x, z) {
-  const th = height(x, z);
-  if (th < WATER_Y) return {
-    over: true,
-    y: WATER_Y + waterWave(x, z, state.animT),
-    isLake: false
-  };
+  const th = groundAt(x, z);
   for (const lk of lakes) {
-    if (Math.hypot(x - lk[1], z - lk[2]) < lk[3] * 1.25 && th < lk[4] - 0.2) return {
+    const d = Math.hypot(x - lk[1], z - lk[2]);
+    if (d < lk[3] * 1.25 && th < lk[4] - 0.2 && d < lakeRadiusAt(x, z, lk)) return {
       over: true,
-      y: lk[4] + waterWave(x, z, state.animT) * 0.35,
+      y: lk[4] + waterWave(x - lk[1], z - lk[2], state.animT),
       isLake: true
     };
   }

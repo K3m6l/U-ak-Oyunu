@@ -40,14 +40,19 @@ let fpsHorizon3d, fpsStick, fpsThrottle;
   fpsCockpit.add(fpsHorizon3d);
   fpsStick = new T.Group();
   fpsStick.position.set(0, -0.72, -0.65);
-  fpsStick.add(new T.Mesh(new T.CylinderGeometry(0.026, 0.032, 0.28, 10), mDark)).position.y = 0.22;
+  // add() eklenen parçayı değil grubu döndürür; konum bu yüzden doğrudan parçaya verilir
+  const stickMesh = new T.Mesh(new T.CylinderGeometry(0.026, 0.032, 0.28, 10), mDark);
+  stickMesh.position.y = 0.22;
+  fpsStick.add(stickMesh);
   fpsCockpit.add(fpsStick);
   fpsThrottle = new T.Group();
-  fpsThrottle.position.set(-0.48, -0.62, -0.72);
-  fpsThrottle.add(new T.Mesh(new T.CylinderGeometry(0.022, 0.025, 0.22, 8), mChrome)).position.y = 0.11;
+  fpsThrottle.position.set(-0.32, -0.62, -0.62);
+  const throttleMesh = new T.Mesh(new T.CylinderGeometry(0.022, 0.025, 0.22, 8), mChrome);
+  throttleMesh.position.y = 0.11;
+  fpsThrottle.add(throttleMesh);
   fpsCockpit.add(fpsThrottle);
 }
-fpsCockpit.position.set(0, 1.42, -1.1);
+fpsCockpit.position.set(0, 1.44, -1.65); // göz (0, 1.48, -1.55): göstergeler ~0.8 m önde
 fpsCockpit.visible = false;
 plane.add(fpsCockpit);
 export { fpsCockpit, fpsHorizon3d, fpsStick, fpsThrottle };

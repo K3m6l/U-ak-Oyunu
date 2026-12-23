@@ -4,6 +4,7 @@ import { $ } from "./engine.js";
 /* --- PROSEDÜREL WEB AUDIO SES MOTORU (MOTOR + RÜZGAR + GÖK GÜRÜLTÜSÜ) --- */
 const Sound = (() => {
   let ctx = null,
+    master = null, // tüm sesler buradan geçer; sessize alma bunu kapatır
     muted = false,
     started = false;
   let engOsc = null,
@@ -13,7 +14,8 @@ const Sound = (() => {
   let windGain = null,
     windFilt = null,
     heliGain = null,
-    heliLfo = null;
+    heliLfo = null,
+    heliLfoGain = null;
   let lastStall = 0;
   function init() {
     if (started) return;
@@ -22,6 +24,9 @@ const Sound = (() => {
       if (!AC) return;
       ctx = new AC();
       started = true;
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 1;
+      master.connect(ctx.destination);
       engOsc = ctx.createOscillator();
       engOsc.type = 'sawtooth';
       engOsc.frequency.value = 55;
@@ -36,7 +41,7 @@ const Sound = (() => {
       engOsc.connect(engFilt);
       engOsc2.connect(engFilt);
       engFilt.connect(engGain);
-      engGain.connect(ctx.destination);
+      engGain.connect(master);
       engOsc.start();
       engOsc2.start();
       const bufLen = ctx.sampleRate * 2,
@@ -54,7 +59,7 @@ const Sound = (() => {
       windGain.gain.value = 0;
       noiseSrc.connect(windFilt);
       windFilt.connect(windGain);
-      windGain.connect(ctx.destination);
+      windGain.connect(master);
       noiseSrc.start();
       const hSrc = ctx.createBufferSource();
       hSrc.buffer = buf;
@@ -67,13 +72,13 @@ const Sound = (() => {
       heliLfo = ctx.createOscillator();
       heliLfo.type = 'sine';
       heliLfo.frequency.value = 11;
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 0.08;
-      heliLfo.connect(lfoGain);
-      lfoGain.connect(heliGain.gain);
+      heliLfoGain = ctx.createGain();
+      heliLfoGain.gain.value = 0; // sadece helikopterde açılır, yoksa rotor sesi hep duyulur
+      heliLfo.connect(heliLfoGain);
+      heliLfoGain.connect(heliGain.gain);
       hSrc.connect(hFilt);
       hFilt.connect(heliGain);
-      heliGain.connect(ctx.destination);
+      heliGain.connect(master);
       hSrc.start();
       heliLfo.start();
     } catch (e) {}
@@ -83,11 +88,7 @@ const Sound = (() => {
   }
   function setMuted(m) {
     muted = m;
-    if (muted && ctx) {
-      if (engGain) engGain.gain.value = 0;
-      if (windGain) windGain.gain.value = 0;
-      if (heliGain) heliGain.gain.value = 0;
-    }
+    if (master) master.gain.value = muted ? 0 : 1;
     const lb = muted ? '🔇 Ses Kapalı' : '🔊 Ses Açık';
     if ($('btnMenuMute')) $('btnMenuMute').textContent = lb;
     if ($('btnMute')) $('btnMute').textContent = muted ? '🔇 Kapalı' : '🔊 Ses';
@@ -97,12 +98,15 @@ const Sound = (() => {
       if (engGain) engGain.gain.setTargetAtTime(0, ctx ? ctx.currentTime : 0, 0.08);
       if (windGain) windGain.gain.setTargetAtTime(0, ctx ? ctx.currentTime : 0, 0.08);
       if (heliGain) heliGain.gain.setTargetAtTime(0, ctx ? ctx.currentTime : 0, 0.08);
+      if (heliLfoGain) heliLfoGain.gain.setTargetAtTime(0, ctx ? ctx.currentTime : 0, 0.08);
       return;
     }
     const t = ctx.currentTime;
+    heliLfoGain.gain.setTargetAtTime(isHeli ? 0.08 : 0, t, 0.1);
     if (isHeli) {
       engGain.gain.setTargetAtTime(0.03 + thr * 0.03, t, 0.1);
       engOsc.frequency.setTargetAtTime(75 + thr * 45, t, 0.1);
+      engOsc2.frequency.setTargetAtTime(150 + thr * 90, t, 0.1);
       engFilt.frequency.setTargetAtTime(220 + thr * 280, t, 0.1);
       heliLfo.frequency.setTargetAtTime(9 + thr * 8, t, 0.1);
       heliGain.gain.setTargetAtTime(0.07 + thr * 0.09, t, 0.1);
@@ -134,7 +138,7 @@ const Sound = (() => {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g);
-    g.connect(ctx.destination);
+    g.connect(master);
     o.start(t);
     o.stop(t + dur);
   }
@@ -155,7 +159,7 @@ const Sound = (() => {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(ctx.destination);
+    g.connect(master);
     src.start(t);
   }
   return {

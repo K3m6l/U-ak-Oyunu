@@ -38,7 +38,7 @@ const lighthouseBeam = new T.Group();
   lighthouseBeam.add(beamCone);
   lg.add(lighthouseBeam);
   S.add(lg);
-  solid(lx, lz, 18, 18, 62);
+  solid(lx, lz, 18, 18, lh + 62);
 }
 const balloons = [];
 const balSpecs = [[10600, 320, 6800, 0xe63946, 0xffbe0b], [10200, 380, 7200, 0x2a9d8f, 0xf4a261], [11000, 290, 6300, 0x457b9d, 0xf1faee], [1400, 340, -2400, 0xe63946, 0xffbe0b], [-5400, 310, 8200, 0x2a9d8f, 0xf4a261]];

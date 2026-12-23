@@ -281,8 +281,20 @@ const WX_NAMES = {
   hurricane: ['Ege Kasırgası', 'Akdeniz Hortumu', 'Kıyı Girdabı', 'Muğla Tayfunu'],
   snow: ['Erzurum Kar Cephesi', 'Karadeniz Tipisi', 'Yayla Kar Dalgası', 'Doğu Buz Cephesi']
 };
+// Bölgeyi sahneden kaldırır ve GPU belleğini bırakır (Sprite geometrisi ve stormPuffTex ortaktır, onlara dokunulmaz)
+function removeWeatherZoneVisual(w) {
+  if (!w.group) return;
+  wxGroup.remove(w.group);
+  w.group.traverse(o => {
+    if (o.isMesh) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+  if (w.vTex) w.vTex.dispose();
+  if (w.rTex) w.rTex.dispose();
+  w.group = null;
+}
 function generateWeatherZones() {
-  while (wxGroup.children.length) wxGroup.remove(wxGroup.children[0]);
+  weatherZones.forEach(removeWeatherZoneVisual);
   weatherZones.length = 0;
   const presets = [{
     type: 'storm',
@@ -353,4 +365,4 @@ function generateWeatherZones() {
 generateWeatherZones();
 
 /* --- AKILLI A* FIRTINA KAÇINMA NAVİGASYON MOTORU --- */
-export { WX_NAMES, buildWeatherZoneVisual, generateWeatherZones, lightningBolts, weatherZones, wxGroup };
+export { WX_NAMES, buildWeatherZoneVisual, generateWeatherZones, lightningBolts, removeWeatherZoneVisual, weatherZones };

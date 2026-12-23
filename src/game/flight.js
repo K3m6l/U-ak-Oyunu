@@ -4,6 +4,7 @@ import { $, V } from "../core/engine.js";
 import { clamp } from "../core/math.js";
 import { Sound } from "../core/audio.js";
 import { CITIES_DATA, HALF } from "../world/data.js";
+import { groundAt } from "../world/terrain.js";
 import { waterSurfaceAt } from "../world/water.js";
 import { TREE_CELL, solids, treeGrid } from "../world/collision.js";
 import { FIRE_LOC } from "../world/fire.js";
@@ -17,7 +18,7 @@ import { bigMapOpen } from "../ui/map.js";
 import { axis, keys } from "../ui/input.js";
 
 function dropWaterAction() {
-  if (state.inMenu || state.dead || state.missionEnded) return;
+  if (state.inMenu || state.dead || state.missionEnded || state.paused || bigMapOpen) return;
   if (!AIRCRAFT[state.selectedAircraft].canDropWater) {
     setNote('Bu hava aracında su tankı yok.', 3.0);
     return;
@@ -31,12 +32,12 @@ function dropWaterAction() {
       const dFire = Math.hypot(pos.x - FIRE_LOC.x, pos.z - FIRE_LOC.z);
       if (dFire < 175 && pos.y < FIRE_LOC.y + 210) {
         state.fireHealth = Math.max(0, state.fireHealth - 34);
-        state.note = state.fireHealth <= 0 ? 'Yangın tamamen söndürüldü!' : 'İsabet! Yangın %' + Math.round(100 - state.fireHealth) + ' söndürüldü!';
-      } else state.note = 'Su boşaltıldı! Yangının tam üzerine alçal.';
+        setNote(state.fireHealth <= 0 ? 'Yangın tamamen söndürüldü!' : 'İsabet! Yangın %' + Math.round(100 - state.fireHealth) + ' söndürüldü!', 3);
+      } else setNote('Su boşaltıldı! Yangının tam üzerine alçal.', 3);
     }
   } else {
     spawnSpray(pos.x, pos.y - 2, pos.z, 0, -12, 0, 28);
-    if (state.currentMission && state.currentMission.isFire) state.note = 'Depo boş! Su almak için bir gölün üzerinde alçak uç!';
+    if (state.currentMission && state.currentMission.isFire) setNote('Depo boş! Su almak için bir gölün üzerinde alçak uç!', 3);
   }
 }
 /* --- UÇUŞ FİZİĞİ --- */
@@ -49,6 +50,7 @@ let pitchVel = 0,
   ctrlRoll = 0,
   ctrlYaw = 0;
 let gearRetract = 0,
+  airTime = 0,
   noteTimer = 0;
 state.animT = 0;
 state.camMode = 0;
@@ -58,12 +60,24 @@ state.note = '';
 state.fpsLookX = 0;
 state.fpsLookY = 0;
 state.nextLightning = 4;
+// dur saniye sonra silinir; dur = 0 ise değiştirilene kadar kalır
 function setNote(msg, dur = 0) {
   state.note = msg;
   noteTimer = dur;
 }
 const camPosSmooth = V(0, 12, 1000),
   camLookSmooth = V(0, 3.5, 900);
+const SLOPE_EPS = 6;
+// Zeminin x ve z yönündeki eğimi (yükselme / mesafe)
+function groundSlope(x, z) {
+  return [(groundAt(x + SLOPE_EPS, z) - groundAt(x - SLOPE_EPS, z)) / (2 * SLOPE_EPS), (groundAt(x, z + SLOPE_EPS) - groundAt(x, z - SLOPE_EPS)) / (2 * SLOPE_EPS)];
+}
+function applyGear(gears) {
+  for (const gg of gears) {
+    gg.scale.y = 1 - gearRetract * 0.85;
+    gg.position.y = gearRetract * 0.8;
+  }
+}
 function reset(cityObj = CITIES_DATA[0]) {
   const gy = typeof builtPlanes !== 'undefined' && builtPlanes[state.selectedAircraft] ? builtPlanes[state.selectedAircraft].gearY : 3.5;
   const cd = typeof AIRCRAFT !== 'undefined' && AIRCRAFT[state.selectedAircraft] ? AIRCRAFT[state.selectedAircraft].camDist : 26;
@@ -73,8 +87,10 @@ function reset(cityObj = CITIES_DATA[0]) {
   yaw = pitch = roll = speed = thr = 0;
   pitchVel = rollVel = yawVel = ctrlPitch = ctrlRoll = ctrlYaw = 0;
   state.dead = air = onWater = false;
-  gearRetract = 0;
-  state.note = '';
+  state.paused = false;
+  gearRetract = airTime = 0;
+  for (const m of builtPlanes) applyGear(m.gears);
+  setNote('');
   state.shake = 0;
   state.burnTimer = 0;
   if ($('deadOverlay')) $('deadOverlay').style.display = 'none';
@@ -120,10 +136,10 @@ function fly(dt, nowMs) {
   ctrlPitch += (rawUp - ctrlPitch) * inLerp;
   ctrlRoll += (rawTurn - ctrlRoll) * inLerp;
   ctrlYaw += (rawRud - ctrlYaw) * inLerp;
-  for (let i = 0; i < activeAils.length; i++) activeAils[i].rotation.x = (i % 2 === 0 ? 1 : -1) * ctrlRoll * 0.42;
+  for (let i = 0; i < activeAils.length; i++) activeAils[i].rotation.x = (i % 2 === 0 ? -1 : 1) * ctrlRoll * 0.42; // çift sıra = sol kanat
   for (let i = 0; i < activeElevs.length; i++) {
     const el = activeElevs[i];
-    el.rotation.x = -ctrlPitch * 0.38 + (el.userData.elevon ? (i % 2 === 0 ? 1 : -1) * ctrlRoll * 0.42 : 0);
+    el.rotation.x = -ctrlPitch * 0.38 + (el.userData.elevon ? (i % 2 === 0 ? -1 : 1) * ctrlRoll * 0.42 : 0);
   }
   for (const rd of activeRuds) rd.rotation.y = -ctrlYaw * 0.45;
   let turbRoll = 0,
@@ -204,7 +220,7 @@ function fly(dt, nowMs) {
     gy = builtPlanes[state.selectedAircraft].gearY;
   if (ac.canDropWater && overWater && pos.y < wY + 18 && state.waterTank < 100) {
     state.waterTank = Math.min(100, state.waterTank + 45 * dt);
-    state.note = 'Su tankı doluyor (%' + Math.round(state.waterTank) + ')';
+    setNote('Su tankı doluyor (%' + Math.round(state.waterTank) + ')', 0.6);
   }
   const g = overWater ? wY + 1.6 : ws.y + gy;
   const gSurf = overWater ? wY : ws.y,
@@ -229,8 +245,10 @@ function fly(dt, nowMs) {
     wingTrailL.push(pos, zAxis, 1, 1, 1, false);
     wingTrailR.push(pos, zAxis, 1, 1, 1, false);
   }
+  if (air) airTime += dt;
   if (!state.dead && pos.y <= g) {
-    const sink = air ? ac.isHeli ? Math.max(0, (0.36 - thr) * 36 - Math.sin(pitch) * speed * 0.4) : -Math.sin(pitch) * speed + Math.max(0, 55 - speed) * .8 : 0;
+    const sink = air ? ac.isHeli ? (0.36 - thr) * 36 - Math.sin(pitch) * speed * 0.4 : -Math.sin(pitch) * speed + Math.max(0, 55 - speed) * .8 : 0,
+      announce = airTime > 1; // kalkışta yere bir an değmek iniş sayılmasın
     const maxSink = ac.waterBonus ? 24 : 16;
     if (overWater) {
       if (air && (sink > maxSink || Math.abs(roll) > .48)) {
@@ -238,28 +256,34 @@ function fly(dt, nowMs) {
         spawnSpray(pos.x, wY, pos.z, 0, 20, 0, 40);
         triggerCrash('Suya sert çakıldın!');
       } else {
-        if (air) {
-          state.note = 'Su inişi başarılı!';
+        if (air && announce) {
+          setNote('Su inişi başarılı!', 4);
           Sound.splash();
           spawnSpray(pos.x, wY, pos.z, 0, 12, 0, 28);
         }
         air = false;
+        airTime = 0;
         onWater = true;
         pitch = Math.max(0, pitch);
         pos.y = g;
       }
     } else {
       onWater = false;
-      if (air && (sink > 15 || Math.abs(roll) > .38 || g > 10)) {
+      // Kaza ölçütü zemine göre yaklaşma hızı, yatış ve eğimdir; zeminin deniz seviyesinden yüksekliği değil.
+      const [gx, gz] = groundSlope(pos.x, pos.z),
+        closing = sink - (Math.sin(yaw) * gx + Math.cos(yaw) * gz) * Math.cos(pitch) * speed,
+        maxSlope = ac.isHeli ? 0.35 : 0.16;
+      if (air && (closing > 15 || Math.abs(roll) > .38 || Math.hypot(gx, gz) > maxSlope)) {
         pos.y = g;
         triggerCrash('Sert çakıldın!');
       } else {
-        if (air) {
-          state.lastTouchSink = sink;
-          state.note = `İniş başarılı! Dikey hız ${sink.toFixed(1)} m/s`;
+        if (air && announce) {
+          state.lastTouchSink = Math.max(0, closing);
+          setNote(`İniş başarılı! Dikey hız ${state.lastTouchSink.toFixed(1)} m/s`, 4);
           Sound.touch();
         }
         air = false;
+        airTime = 0;
         pitch = Math.max(0, pitch);
         pos.y = g;
       }
@@ -277,7 +301,7 @@ function fly(dt, nowMs) {
         onWater = false;
       } else pos.y = g;
     }
-  } else if (pos.y > g + 20 && !state.activeContract && noteTimer <= 0) state.note = '';
+  }
   if (noteTimer > 0) {
     noteTimer -= dt;
     if (noteTimer <= 0) {
@@ -300,10 +324,7 @@ function fly(dt, nowMs) {
   } else warnEl.style.display = 'none';
   const targetGear = air && pos.y > g + 14 ? 1 : 0;
   gearRetract += (targetGear - gearRetract) * Math.min(1, dt * 4);
-  for (const gg of activeGears) {
-    gg.scale.y = 1 - gearRetract * 0.85;
-    gg.position.y = gearRetract * 0.8;
-  }
+  applyGear(activeGears);
   if (solids.some(s => Math.abs(pos.x - s[0]) < s[2] + 4 && Math.abs(pos.z - s[1]) < s[3] + 4 && pos.y < s[4] + 2)) triggerCrash('Binaya veya kuleye çarptın!');
   if (!state.dead) {
     const cgx = Math.floor(pos.x / TREE_CELL),
@@ -323,7 +344,7 @@ function fly(dt, nowMs) {
     pos.x = clamp(pos.x, -HALF + 600, HALF - 600);
     pos.z = clamp(pos.z, -HALF + 600, HALF - 600);
     yaw += Math.PI * dt * .5;
-    state.note = 'Harita sınırı: geri dön!';
+    setNote('Harita sınırı: geri dön!', 1.5);
   }
 }
 export { air, camLookSmooth, camPosSmooth, ctrlPitch, ctrlRoll, dropWaterAction, fly, onWater, pitch, pos, reset, roll, setNote, speed, thr, yaw };

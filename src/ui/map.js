@@ -10,8 +10,9 @@ import { pos, yaw } from "../game/flight.js";
 let bigMapOpen = false;
 state.paused = false;
 function toggleBigMap(force) {
-  if (state.inMenu) return;
-  bigMapOpen = typeof force === 'boolean' ? force : !bigMapOpen;
+  const open = typeof force === 'boolean' ? force : !bigMapOpen;
+  if (open && (state.inMenu || state.missionEnded)) return;
+  bigMapOpen = open;
   $('bigMapModal').style.display = bigMapOpen ? 'flex' : 'none';
   if (bigMapOpen) drawBigMap();
 }

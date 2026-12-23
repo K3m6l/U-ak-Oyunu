@@ -49,8 +49,17 @@ applyWeather(state.currentWeather);
 renderMenu();
 let last = performance.now(),
   routeRecalcT = 0;
+// Parçacığı, oyuncuyla birlikte hareket eden kutunun içinde tutar (bir kenardan çıkan karşıdan girer)
+const wrapAxis = (v, min, span) => v - Math.floor((v - min) / span) * span;
+function wrapAround(arr, n, size, below, tall) {
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = wrapAxis(arr[i * 3], pos.x - size / 2, size);
+    arr[i * 3 + 1] = wrapAxis(arr[i * 3 + 1], pos.y - below, tall);
+    arr[i * 3 + 2] = wrapAxis(arr[i * 3 + 2], pos.z - size / 2, size);
+  }
+}
 function loop(now) {
-  const dt = clamp((now - last) / 1000, 0, .05);
+  const dt = state.paused ? 0 : clamp((now - last) / 1000, 0, .05); // duraklatınca saat ve trafik de durur
   last = now;
   state.animT += dt;
   state.time = (state.time + dt * state.rate / 20) % 24;
@@ -92,12 +101,8 @@ function loop(now) {
     for (let i = 0; i < SNOW_N; i++) {
       snowPos[i * 3 + 1] -= 28 * dt;
       snowPos[i * 3] += Math.sin(state.animT + i) * 6 * dt;
-      if (snowPos[i * 3 + 1] < pos.y - 80) {
-        snowPos[i * 3] = pos.x + (Math.random() - .5) * 700;
-        snowPos[i * 3 + 1] = pos.y + 180 + Math.random() * 140;
-        snowPos[i * 3 + 2] = pos.z + (Math.random() - .5) * 700;
-      }
     }
+    wrapAround(snowPos, SNOW_N, 700, 80, 320);
     snowGeo.attributes.position.needsUpdate = true;
   }
   const showRain = WEATHERS[state.currentWeather].rain || localZone === 'storm' || localZone === 'hurricane';
@@ -106,12 +111,8 @@ function loop(now) {
     for (let i = 0; i < RAIN_N; i++) {
       rainPos[i * 3 + 1] -= 195 * dt;
       rainPos[i * 3] -= 22 * dt;
-      if (rainPos[i * 3 + 1] < pos.y - 60) {
-        rainPos[i * 3] = pos.x + (Math.random() - .5) * 520;
-        rainPos[i * 3 + 1] = pos.y + 150 + Math.random() * 130;
-        rainPos[i * 3 + 2] = pos.z + (Math.random() - .5) * 520;
-      }
     }
+    wrapAround(rainPos, RAIN_N, 520, 60, 280);
     rainGeo.attributes.position.needsUpdate = true;
   }
   plane.position.copy(pos);
@@ -123,7 +124,7 @@ function loop(now) {
   plane.visible = true;
   if (isFps) {
     fpsHorizon3d.rotation.z = -roll;
-    fpsHorizon3d.position.y = -0.40 + clamp(pitch * 0.14, -0.12, 0.12);
+    fpsHorizon3d.position.y = -0.38 - clamp(pitch * 0.14, -0.12, 0.12); // burun yukarı → ufuk aşağı
     fpsStick.rotation.x = -ctrlPitch * 0.35;
     fpsStick.rotation.z = -ctrlRoll * 0.35;
     fpsThrottle.rotation.x = -thr * 0.55;
@@ -155,14 +156,17 @@ function loop(now) {
     cam.lookAt(pos.x, pos.y + 1.5, pos.z);
   } else {
     const cd = AIRCRAFT[state.selectedAircraft].camDist;
-    const off = state.camMode === 0 ? V(0, cd * 0.26, cd) : state.camMode === 1 ? V(0, 1.45, -1.8) : V(cd * 1.7, cd * 0.52, cd * 0.3);
-    off.applyEuler(new T.Euler(state.camMode === 1 ? pitch : pitch * .45, yaw, state.camMode === 1 ? roll : roll * 0.18, 'YXZ'));
+    // FPS'te de takip kamerasının yeri hesaplanır; çıkışta kamera uzaktan uçarak gelmesin
+    const off = state.camMode === 2 ? V(cd * 1.7, cd * 0.52, cd * 0.3) : V(0, cd * 0.26, cd);
+    off.applyEuler(new T.Euler(pitch * .45, yaw, roll * 0.18, 'YXZ'));
     const targetCamPos = pos.clone().add(off);
     if (state.camMode === 1 && !state.dead) {
       const eye = V(0, 1.48, -1.55).applyEuler(plane.rotation);
       cam.position.copy(pos).add(eye);
       const qLook = new T.Quaternion().setFromEuler(new T.Euler(state.fpsLookY, state.fpsLookX, 0, 'YXZ'));
       cam.quaternion.copy(plane.quaternion).multiply(qLook);
+      camPosSmooth.copy(targetCamPos);
+      camLookSmooth.copy(pos);
     } else {
       const cws = waterSurfaceAt(targetCamPos.x, targetCamPos.z);
       targetCamPos.y = Math.max(targetCamPos.y, cws.y + 3);
@@ -190,7 +194,7 @@ function loop(now) {
     $('hdgBadge').textContent = `${dirTxt} · ${String(deg).padStart(3, '0')}°`;
     $('fpsHud').style.display = isFps ? 'block' : 'none';
     if (isFps) {
-      $('fpsHorizon').style.transform = `translate(-50%,-50%) translateY(${clamp(pitch * 95, -75, 75)}px) rotate(${-roll}rad)`;
+      $('fpsHorizon').style.transform = `translate(-50%,-50%) translateY(${clamp(pitch * 95, -75, 75)}px) rotate(${roll}rad)`;
       $('fpsSpd').textContent = `${Math.round(speed * 3.6)} km/sa`;
       $('fpsAlt').textContent = `${Math.max(0, Math.round(pos.y - builtPlanes[state.selectedAircraft].gearY))} m`;
       $('fpsHdg').textContent = `HDG ${String(deg).padStart(3, '0')}° · ${dirTxt}`;

@@ -5,7 +5,7 @@ import { clamp } from "../core/math.js";
 import { Sound } from "../core/audio.js";
 import { HALF } from "../world/data.js";
 import { WEATHERS, height } from "../world/terrain.js";
-import { WX_NAMES, buildWeatherZoneVisual, lightningBolts, weatherZones, wxGroup } from "../world/weather.js";
+import { WX_NAMES, buildWeatherZoneVisual, lightningBolts, removeWeatherZoneVisual, weatherZones } from "../world/weather.js";
 import { computeSafeRoute, navTargetCity } from "./navigation.js";
 import { pos, setNote } from "./flight.js";
 import { bigMapOpen, drawBigMap } from "../ui/map.js";
@@ -128,7 +128,7 @@ function updateWeatherZones(dt) {
       localZone = w.type;
     }
     if (w.age >= w.life) {
-      if (w.group) wxGroup.remove(w.group);
+      removeWeatherZoneVisual(w);
       weatherZones.splice(i, 1);
       const nearMe = !state.inMenu && Math.random() < 0.32;
       const nw = spawnDynamicWeatherZone(nearMe, 0);

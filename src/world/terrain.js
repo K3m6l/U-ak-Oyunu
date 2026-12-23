@@ -62,13 +62,33 @@ function makeGroundTex() {
   t.repeat.set(220, 220);
   return t;
 }
-const ground = new T.PlaneGeometry(HALF * 2, HALF * 2, 256, 256);
+const GROUND_SEGS = 256,
+  GROUND_STEP = HALF * 2 / GROUND_SEGS;
+const ground = new T.PlaneGeometry(HALF * 2, HALF * 2, GROUND_SEGS, GROUND_SEGS);
 ground.rotateX(-Math.PI / 2);
 const P = ground.attributes.position;
 for (let i = 0; i < P.count; i++) {
   P.setY(i, height(P.getX(i), P.getZ(i)));
 }
 ground.computeVertexNormals();
+// Ekranda çizilen zemin üçgeninin yüksekliği. Fizik bunu kullanır; height() ise dünya üretimi içindir.
+function groundAt(x, z) {
+  const u = clamp((x + HALF) / GROUND_STEP, 0, GROUND_SEGS - 1e-6),
+    v = clamp((z + HALF) / GROUND_STEP, 0, GROUND_SEGS - 1e-6),
+    i = Math.floor(u),
+    j = Math.floor(v),
+    f = u - i,
+    g = v - j,
+    k = j * (GROUND_SEGS + 1) + i,
+    b = P.getY(k + GROUND_SEGS + 1),
+    d = P.getY(k + 1);
+  if (f + g <= 1) {
+    const a = P.getY(k);
+    return a + (d - a) * f + (b - a) * g;
+  }
+  const c = P.getY(k + GROUND_SEGS + 2);
+  return c + (b - c) * (1 - f) + (d - c) * (1 - g);
+}
 const N = ground.attributes.normal,
   col = new Float32Array(P.count * 3),
   rockCol = new T.Color(0x6d675e);
@@ -210,4 +230,4 @@ S.add(new T.Mesh(ground, new T.MeshLambertMaterial({
   vertexColors: true,
   map: makeGroundTex()
 })));
-export { SEASONS, WEATHERS, height, paintGround };
+export { SEASONS, WEATHERS, groundAt, height, paintGround };

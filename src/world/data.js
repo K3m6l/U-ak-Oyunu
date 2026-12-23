@@ -134,14 +134,65 @@ function inForestRegion(x, z) {
   return false;
 }
 const lakes = [["Gölcük", -3200, 1200, 380, 26], ["Zümrüt Gölü", 2800, 3200, 420, 30], ["Yayla Gölü", -1200, -5500, 340, 32], ["Orman Gölü", 5200, -3400, 360, 36], ["Mavi Göl", -5200, 6400, 410, 24], ["Boğaz Koyu", -7600, -5200, 620, 18], ["İzmir Körfezi", -16200, 5600, 680, 16]];
+// Pist yanındaki göller: kıyı yükseltisi (yarıçapın 1.65 katına kadar uzanır) piste taşmasın diye
+// göl, piste bakan tarafta daraltılır. Pist ekseninden LAKE_RWY_CLEAR metre uzakta arazi düz kalır.
+const LAKE_RWY_CLEAR = 140,
+  LAKE_SHORE = 1.65;
+const lakeRunwayLimits = new Map(lakes.map(lk => [lk, fields.filter(f => Math.abs(f[1] - lk[2]) < 1350 + lk[3] * 2 && Math.abs(f[0] - lk[1]) < lk[3] * 2.2 + LAKE_RWY_CLEAR).map(f => ({
+  side: Math.sign(f[0] - lk[1]),
+  max: (Math.abs(f[0] - lk[1]) - LAKE_RWY_CLEAR) / LAKE_SHORE
+}))]));
 function lakeRadiusAt(x, z, lk) {
   const dx = x - lk[1],
     dz = z - lk[2],
     a = Math.atan2(dz, dx);
-  return lk[3] * (1 + 0.13 * Math.sin(a * 3 + lk[1] * 0.01) + 0.07 * Math.cos(a * 5 + lk[2] * 0.01));
+  let r = lk[3] * (1 + 0.13 * Math.sin(a * 3 + lk[1] * 0.01) + 0.07 * Math.cos(a * 5 + lk[2] * 0.01));
+  for (const lim of lakeRunwayLimits.get(lk)) {
+    const toward = Math.cos(a) * lim.side;
+    if (toward > 0.01) r = Math.min(r, lim.max / toward);
+  }
+  return r;
 }
-const roads = [[[1100, -850], [7400, -2200]], [[1100, -850], [-8600, -6200]], [[-8600, -6200], [-14800, 4800]], [[-14800, 4800], [-6200, 10200]], [[-6200, 10200], [2600, 15200]], [[2600, 15200], [13800, 14500]], [[13800, 14500], [10600, 6800]], [[10600, 6800], [7400, -2200]], [[7400, -2200], [15200, -11200]], [[15200, -11200], [16500, 1400]], [[16500, 1400], [10600, 6800]], [[1100, -850], [10600, 6800]]];
+// Otoyol güzergâhları. Ara noktalar yolu pistlerin (ve yaklaşma ışıklarının) etrafından dolaştırır.
+const ROAD_ROUTES = [
+  [[1100, -850], [7400, -2200]],
+  [[1100, -850], [-6000, -6200], [-8600, -6200]], // İstanbul pistinin kuzeyinden
+  [[-8600, -6200], [-14800, 4800]],
+  [[-14800, 4800], [-6200, 10200]],
+  [[-6200, 10200], [-2200, 12470], [0, 15700], [2600, 15200]], // Antalya pistinin güneyinden
+  [[2600, 15200], [13800, 14500]],
+  [[13800, 14500], [10600, 6800]],
+  [[10600, 6800], [7400, -2200]],
+  [[7400, -2200], [10000, -5200], [12600, -11400], [15200, -11200]], // Trabzon pistinin kuzeyinden
+  [[15200, -11200], [16500, 1400]],
+  [[16500, 1400], [10600, 6800]],
+  [[1100, -850], [8200, 7350], [10600, 6800]] // Kapadokya pistinin güneyinden
+];
+// Ara noktalardaki köşeleri yumuşak viraja çevirir
+function smoothRoute(pts, cut = 600, steps = 8) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i],
+      toward = q => {
+        const len = Math.hypot(q[0] - p[0], q[1] - p[1]),
+          k = Math.min(cut, len * 0.45) / len;
+        return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+      },
+      a = toward(pts[i - 1]),
+      b = toward(pts[i + 1]);
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps,
+        u = 1 - t;
+      out.push([0, 1].map(c => a[c] * u * u + p[c] * 2 * u * t + b[c] * t * t));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+const roadRoutes = ROAD_ROUTES.map(r => smoothRoute(r));
+// Aynı yollar düz parçalar halinde: [başlangıç, bitiş]
+const roads = roadRoutes.flatMap(r => r.slice(1).map((p, i) => [r[i], p]));
 const junctions = CITIES_DATA.map(c => [c.cx, c.cz, 54]);
 
 /* --- ARAZİ --- */
-export { CITIES_DATA, HALF, cities, cityRadiusAt, farms, fields, forestRadiusAt, forests, inForestRegion, junctions, lakeRadiusAt, lakes, roads };
+export { CITIES_DATA, HALF, cities, cityRadiusAt, farms, fields, forestRadiusAt, forests, inForestRegion, junctions, lakeRadiusAt, lakes, roadRoutes, roads };

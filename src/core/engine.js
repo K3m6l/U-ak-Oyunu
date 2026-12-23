@@ -14,7 +14,7 @@ R.toneMapping = T.ACESFilmicToneMapping;
 R.toneMappingExposure = 1.08;
 document.body.appendChild(R.domElement);
 const S = new T.Scene(),
-  cam = new T.PerspectiveCamera(65, 1, 1, 75000);
+  cam = new T.PerspectiveCamera(65, 1, 0.1, 75000); // yakın sınır 0.1: kokpit göze 1 m'den yakın
 S.fog = new T.Fog(0x9cc8ee, 4000, 24000);
 S.background = new T.Color();
 const size = () => {

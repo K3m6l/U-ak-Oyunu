@@ -1,8 +1,7 @@
 // 11 hava aracının 3D modelleri.
 import { T } from "../core/engine.js";
 import { B, Ph, box, mChrome, mDark, mGlass } from "../core/materials.js";
-import { green, red } from "../world/roads.js";
-import { PhAero, loftFuselage, loftWing, makeGear, makeMainRotor, makePilot, makeProp, makeTailRotor } from "./geometry.js";
+import { PhAero, addNavLight, addPylon, loftFuselage, loftWing, makeFan, makeGear, makeMainRotor, makePilot, makeProp, makeTailRotor } from "./geometry.js";
 
 // 1) SPOR PERVANELİ (Başlangıç Küçük Uçağı)
 function buildSportPlane() {
@@ -71,7 +70,7 @@ function buildSportPlane() {
     }], mR, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.15, 8, 8), s < 0 ? red : green)).position.set(s * 9.38, 1.28, -0.68);
+    addNavLight(g, s, 0.15, s * 9.38, 1.28, -0.68);
   }
   const el = new T.Group();
   el.position.set(0, 0.14, 5.95);
@@ -278,7 +277,7 @@ function buildCaravan() {
     }], mT, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.16, 8, 8), s < 0 ? red : green)).position.set(s * 10.5, 1.78, -0.8);
+    addNavLight(g, s, 0.16, s * 10.5, 1.78, -0.8);
   }
   g.add(loftWing([{
     x: 0,
@@ -439,7 +438,7 @@ function buildFighterJet() {
     }], mStD, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.15, 8, 8), s < 0 ? red : green)).position.set(s * 7.95, 0.18, 2.75);
+    addNavLight(g, s, 0.15, s * 7.95, 0.18, 2.75);
     const bGrp = new T.Group();
     bGrp.position.set(s * 0.58, -0.04, 7.75);
     const outerF = new T.Mesh(new T.ConeGeometry(0.44, 4.2, 14), new T.MeshBasicMaterial({
@@ -571,9 +570,8 @@ function buildRegionalJet() {
     const lip = new T.Mesh(new T.TorusGeometry(0.58, 0.08, 8, 16), mChrome);
     lip.position.z = -1.5;
     nac.add(lip);
-    const fan = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 0.1, 12), mDark);
-    fan.rotation.x = Math.PI / 2;
-    fan.position.z = -1.3;
+    const fan = makeFan(0.45, 0.45, 0.1, 12);
+    fan.position.z = -1.53;
     nac.add(fan);
     props.push(fan);
     g.add(nac);
@@ -594,7 +592,7 @@ function buildRegionalJet() {
     }], mBl, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.16, 8, 8), s < 0 ? red : green)).position.set(s * 11.2, 1.18, 2.1);
+    addNavLight(g, s, 0.16, s * 11.2, 1.18, 2.1);
   }
   g.add(loftWing([{
     x: 0,
@@ -737,9 +735,8 @@ function buildAirliner() {
     const lip = new T.Mesh(new T.TorusGeometry(0.91, 0.10, 10, 20), mChrome);
     lip.position.z = -1.85;
     nac.add(lip);
-    const fan = new T.Mesh(new T.CylinderGeometry(0.75, 0.75, 0.12, 14), mDark);
-    fan.rotation.x = Math.PI / 2;
-    fan.position.z = -1.5;
+    const fan = makeFan(0.75, 0.75, 0.12, 14);
+    fan.position.z = -1.83;
     nac.add(fan);
     props.push(fan);
     g.add(nac);
@@ -760,7 +757,7 @@ function buildAirliner() {
     }], mNv, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.20, 8, 8), s < 0 ? red : green)).position.set(s * 15.18, 1.88, 3.65);
+    addNavLight(g, s, 0.20, s * 15.18, 1.88, 3.65);
   }
   g.add(loftWing([{
     x: 0,
@@ -874,9 +871,10 @@ function buildJumbo747() {
     ht: 0.25,
     hb: 0.1
   }], mW, 20));
-  const cock = new T.Mesh(new T.SphereGeometry(1.38, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44), mGlass);
-  cock.scale.set(1.05, 0.75, 1.25);
-  cock.position.set(0, 2.2, -11.2);
+  // Kokpit camı: alt yarısı üst güvertenin içinde kalan tam elipsoit, böylece burunla arasında boşluk olmaz
+  const cock = new T.Mesh(new T.SphereGeometry(1, 20, 14), mGlass);
+  cock.scale.set(1.25, 0.76, 1.55);
+  cock.position.set(0, 1.75, -11.0);
   g.add(cock);
   const winMat = new T.MeshLambertMaterial({
     color: 0x1a2d40,
@@ -920,7 +918,8 @@ function buildJumbo747() {
     rz: 1.15
   }], mW, true, 0.025));
   for (const s of [-1, 1]) {
-    for (const [mx, mz] of [[6.8, -1.2], [12.2, 1.6]]) {
+    // [motor x, motor z, o noktadaki kanat y, kanat ön kenarı z]
+    for (const [mx, mz, wy, wz] of [[6.8, -1.2, -0.37, -2.3], [12.2, 1.6, 0.05, 0.7]]) {
       const nac = new T.Group();
       nac.position.set(s * mx, -1.45, mz);
       const cow = new T.Mesh(new T.CylinderGeometry(1.02, 0.94, 3.9, 16), mGold);
@@ -929,12 +928,20 @@ function buildJumbo747() {
       const lip = new T.Mesh(new T.TorusGeometry(0.98, 0.11, 8, 18), mChrome);
       lip.position.z = -1.95;
       nac.add(lip);
-      const fan = new T.Mesh(new T.CylinderGeometry(0.8, 0.8, 0.12, 12), mDark);
-      fan.rotation.x = Math.PI / 2;
-      fan.position.z = -1.6;
+      const fan = makeFan(0.8, 0.8, 0.12, 12);
+      fan.position.z = -1.98;
       nac.add(fan);
       props.push(fan);
       g.add(nac);
+      addPylon(g, s * mx, {
+        y: -0.7,
+        front: mz - 1.5,
+        chord: 3.2
+      }, {
+        y: wy,
+        front: wz + 0.1,
+        chord: 2.6
+      }, 0.34, mW);
     }
     const ap = new T.Group();
     ap.position.set(s * 13.0, 0.1, 3.5);
@@ -953,7 +960,7 @@ function buildJumbo747() {
     }], mNv, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.24, 8, 8), s < 0 ? red : green)).position.set(s * 19.4, 2.0, 5.6);
+    addNavLight(g, s, 0.24, s * 19.4, 2.0, 5.6);
   }
   g.add(loftWing([{
     x: 0,
@@ -1105,7 +1112,7 @@ function buildConcorde() {
     g.add(ap);
     ails.push(ap);
     elevs.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.18, 8, 8), s < 0 ? red : green)).position.set(s * 9.2, -0.3, 10.2);
+    addNavLight(g, s, 0.18, s * 9.2, -0.3, 10.2);
   }
   g.add(loftWing([{
     x: 0,
@@ -1237,6 +1244,44 @@ function buildSeaplane() {
     pont.scale.set(1, 1, 4.5);
     pont.position.set(s * 7.8, -0.88, -0.3);
     g.add(pont);
+    // Şamandıra taşıyıcısı
+    addPylon(g, s * 7.8, {
+      y: -0.6,
+      front: -0.95,
+      chord: 1.1
+    }, {
+      y: 1.62,
+      front: -1.2,
+      chord: 1.5
+    }, 0.2, mRes);
+    // Pervanenin arkasındaki motor gövdesi, kanadın içinde biter
+    const nac = loftFuselage([{
+      z: -3.42,
+      y: 1.52,
+      w: 0.42,
+      ht: 0.42,
+      hb: 0.42
+    }, {
+      z: -2.8,
+      y: 1.52,
+      w: 0.56,
+      ht: 0.52,
+      hb: 0.58
+    }, {
+      z: -1.0,
+      y: 1.52,
+      w: 0.56,
+      ht: 0.5,
+      hb: 0.6
+    }, {
+      z: 1.3,
+      y: 1.52,
+      w: 0.1,
+      ht: 0.1,
+      hb: 0.1
+    }], mRes, 18);
+    nac.position.x = s * 3.8;
+    g.add(nac);
     const ap = new T.Group();
     ap.position.set(s * 7.2, 1.58, 0.95);
     ap.add(loftWing([{
@@ -1254,7 +1299,7 @@ function buildSeaplane() {
     }], mR, false, 0));
     g.add(ap);
     ails.push(ap);
-    g.add(new T.Mesh(new T.SphereGeometry(0.18, 8, 8), s < 0 ? red : green)).position.set(s * 11.05, 2.14, -0.85);
+    addNavLight(g, s, 0.18, s * 11.05, 2.14, -0.85);
   }
   g.add(loftWing([{
     x: 0,
