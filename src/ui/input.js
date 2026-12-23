@@ -23,17 +23,18 @@ function press(k) {
     return;
   }
   if (state.inMenu || bigMapOpen) return;
-  if (k === 'KeyP') {
-    state.paused = !state.paused;
-    setNote(state.paused ? '⏸ DURAKLATILDI (P ile devam)' : '', state.paused ? 0 : 0.01);
-    return;
-  }
-  if (state.paused) return;
   if (k === 'KeyR') {
     $('btnReset').click();
     return;
   }
   if (state.missionEnded) return;
+  if (k === 'KeyP') {
+    if (state.dead) return;
+    state.paused = !state.paused;
+    setNote(state.paused ? '⏸ DURAKLATILDI (P ile devam)' : '', state.paused ? 0 : 0.01);
+    return;
+  }
+  if (state.paused) return;
   if (k === 'KeyC') {
     state.camMode = (state.camMode + 1) % 3;
     state.fpsLookX = state.fpsLookY = 0;
@@ -56,15 +57,16 @@ function press(k) {
     state.planeLightsOn = !state.planeLightsOn;
   }
   if (k === 'KeyG') {
-    state.smokeMode = (state.smokeMode + 1) % 5;
-    $('btnSmoke').classList.toggle('on', state.smokeMode > 0);
+    $('btnSmoke').click();
   }
   if (k === 'Space') {
     dropWaterAction();
   }
 }
 addEventListener('keydown', e => {
-  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+  // Uçuşta sayfa kaymasın; menü ve pencerelerde ise klavye ile gezinme çalışsın
+  const inDialog = e.target.closest?.('.overlay, #deadOverlay, #bigMapModal');
+  if (!inDialog && (e.code.startsWith('Arrow') || e.code === 'Space')) e.preventDefault();
   if (!e.repeat) press(e.code);
   keys[e.code] = true;
 });

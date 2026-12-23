@@ -6,7 +6,7 @@ import { CITIES_DATA } from "../world/data.js";
 import { FIRE_LOC, fireFlames, fireGroup } from "../world/fire.js";
 import { career, saveCareer } from "./career.js";
 import { setNavTarget } from "./navigation.js";
-import { air, onWater, pos, speed } from "./flight.js";
+import { air, onWater, pos, setNote, speed } from "./flight.js";
 import { showResult } from "./session.js";
 
 /* --- KLASİK GÖREVLER + KARİYER KARGO/YOLCU KONTRATLARI --- */
@@ -61,20 +61,20 @@ const MISSIONS = [{
   reward: 14000,
   pts: [{
     x: -1400,
-    y: 125,
+    y: 280,
     z: 1800,
     r: 55,
     type: 'ring'
   }, {
-    x: -3200,
-    y: 95,
-    z: 3800,
+    x: -1800,
+    y: 360,
+    z: 6200,
     r: 55,
     type: 'ring'
   }, {
-    x: -4600,
-    y: 55,
-    z: 5400,
+    x: -4000,
+    y: 180,
+    z: 7400,
     r: 55,
     type: 'ring'
   }, {
@@ -208,7 +208,11 @@ state.waterTank = 0;
 state.fireHealth = 100;
 const wpMeshes = [];
 function buildMissionRings() {
-  while (ringGroup.children.length) ringGroup.remove(ringGroup.children[0]);
+  while (ringGroup.children.length) {
+    const old = ringGroup.children[0];
+    ringGroup.remove(old);
+    old.geometry.dispose(); // malzemeler ortak, sadece geometri bırakılır
+  }
   wpMeshes.length = 0;
   fireGroup.visible = false;
   destBeaconMesh.visible = false;
@@ -342,7 +346,7 @@ function updateMission(dt) {
       return;
     }
     if (wpMeshes[state.wpIndex] && state.currentMission.pts[state.wpIndex].type === 'ring') wpMeshes[state.wpIndex].material = activeRingMat;
-    state.note = 'Hedef geçildi! Sıradaki noktaya yönel.';
+    setNote('Hedef geçildi! Sıradaki noktaya yönel.', 2.5);
   }
   if (wpMeshes[state.wpIndex] && state.currentMission.pts[state.wpIndex].type === 'ring') wpMeshes[state.wpIndex].rotation.z += dt * 0.8;
   $('missionTitle').textContent = state.currentMission.title;

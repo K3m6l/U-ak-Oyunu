@@ -1,9 +1,9 @@
 // Otoyollar, kavşaklar ve yol trafiği.
 import { S, T } from "../core/engine.js";
-import { rnd } from "../core/math.js";
+import { clamp, rnd } from "../core/math.js";
 import { B, L, Ph, box, mChrome } from "../core/materials.js";
-import { junctions, roads } from "./data.js";
-import { height } from "./terrain.js";
+import { junctions, lakeRadiusAt, lakes, roadRoutes } from "./data.js";
+import { groundAt, height } from "./terrain.js";
 import { WATER_Y } from "./water.js";
 
 /* --- YOLLAR, KAVŞAKLAR & TRAFİK --- */
@@ -44,29 +44,74 @@ function makeRoadTex(kind) {
 }
 const hwyTex = makeRoadTex('asphalt'),
   dirtTex = makeRoadTex('dirt');
-function buildTerrainRoad(a, b, width, mat, yOff) {
-  const dx = b[0] - a[0],
-    dz = b[1] - a[1],
-    len = Math.hypot(dx, dz),
-    segs = Math.max(18, Math.floor(len / 110));
-  const nx = -dz / len * (width * 0.5),
-    nz = dx / len * (width * 0.5);
+// Yolun yüzey yüksekliği: göl üstünde su seviyesinin üzerinden köprü gibi geçer, kıyıda araziye yumuşak iner.
+function roadHeight(x, z) {
+  let h = Math.max(groundAt(x, z), WATER_Y + 0.6);
+  for (const lk of lakes) {
+    const d = Math.hypot(x - lk[1], z - lk[2]);
+    if (d > lk[3] * 1.45) continue;
+    const er = lakeRadiusAt(x, z, lk),
+      k = clamp((er * 1.15 - d) / (er * 0.15));
+    h += Math.max(0, lk[4] + 2.4 - h) * k;
+  }
+  return h;
+}
+// Güzergâhın toplam uzunluğu ve başlangıçtan her noktasına kadar olan mesafe
+const paths = roadRoutes.map(pts => {
+  const at = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return {
+    pts,
+    at,
+    len: at[at.length - 1]
+  };
+});
+// Güzergâhın d metresindeki nokta (x, z) ve gidiş yönü (dx, dz birim vektör)
+function pathPoint(path, d) {
+  const { pts, at } = path;
+  let i = 1;
+  while (i < pts.length - 1 && at[i] < d) i++;
+  const a = pts[i - 1],
+    b = pts[i],
+    seg = at[i] - at[i - 1],
+    dx = (b[0] - a[0]) / seg,
+    dz = (b[1] - a[1]) / seg,
+    k = d - at[i - 1];
+  return {
+    x: a[0] + dx * k,
+    z: a[1] + dz * k,
+    dx,
+    dz
+  };
+}
+function buildTerrainRoad(path, width, mat, yOff) {
+  const stops = [];
+  for (let i = 1; i < path.at.length; i++) {
+    const from = path.at[i - 1],
+      seg = path.at[i] - from,
+      n = Math.ceil(seg / 30);
+    for (let k = 0; k < n; k++) stops.push(from + seg * k / n);
+  }
+  stops.push(path.len);
   const posArr = [],
     uvArr = [],
     idx = [];
-  for (let i = 0; i <= segs; i++) {
-    const t = i / segs,
-      cx = a[0] + dx * t,
-      cz = a[1] + dz * t;
-    const hL = Math.max(height(cx + nx, cz + nz), WATER_Y + 0.6) + yOff,
-      hR = Math.max(height(cx - nx, cz - nz), WATER_Y + 0.6) + yOff;
-    posArr.push(cx + nx, hL, cz + nz, cx - nx, hR, cz - nz);
-    uvArr.push(0, len * t / 34, 1, len * t / 34);
-    if (i < segs) {
+  stops.forEach((d, i) => {
+    // Köşede iki parçanın yön ortalaması: şerit kenarları kesintisiz birleşir
+    const p = pathPoint(path, d),
+      q = pathPoint(path, Math.min(path.len, d + 0.01)),
+      dl = Math.hypot(p.dx + q.dx, p.dz + q.dz),
+      nx = -(p.dz + q.dz) / dl * width * 0.5,
+      nz = (p.dx + q.dx) / dl * width * 0.5;
+    const hL = roadHeight(p.x + nx, p.z + nz) + yOff,
+      hR = roadHeight(p.x - nx, p.z - nz) + yOff;
+    posArr.push(p.x + nx, hL, p.z + nz, p.x - nx, hR, p.z - nz);
+    uvArr.push(0, d / 34, 1, d / 34);
+    if (i < stops.length - 1) {
       const k = i * 2;
       idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
     }
-  }
+  });
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(posArr, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvArr, 2));
@@ -82,22 +127,16 @@ const hwyMat = new T.MeshLambertMaterial({
   });
 const roadLights = [],
   roadPoles = [];
-for (let ri = 0; ri < roads.length; ri++) {
-  const [a, b] = roads[ri];
-  buildTerrainRoad(a, b, 28, hwyMat, 0.75);
-  const dx = b[0] - a[0],
-    dz = b[1] - a[1],
-    len = Math.hypot(dx, dz),
-    steps = Math.max(5, Math.floor(len / 450));
-  const nx = -dz / len * 16.2,
-    nz = dx / len * 16.2;
+for (const path of paths) {
+  buildTerrainRoad(path, 28, hwyMat, 0.75);
+  const steps = Math.max(5, Math.floor(path.len / 450));
   for (let i = 1; i < steps; i++) {
-    const t = i / steps,
-      rx = a[0] + dx * t,
-      rz = a[1] + dz * t,
-      rh = Math.max(height(rx, rz), WATER_Y + 0.6);
-    roadPoles.push([rx + nx, rh + 4.5, rz + nz, 0.45, 9.0, 0.45, 0x6d757e]);
-    roadLights.push([rx + nx * 0.92, rh + 9.1, rz + nz * 0.92, 1.6, 0.6, 1.6]);
+    const p = pathPoint(path, path.len * i / steps),
+      nx = -p.dz * 16.2,
+      nz = p.dx * 16.2,
+      rh = roadHeight(p.x, p.z);
+    roadPoles.push([p.x + nx, rh + 4.5, p.z + nz, 0.45, 9.0, 0.45, 0x6d757e]);
+    roadLights.push([p.x + nx * 0.92, rh + 9.1, p.z + nz * 0.92, 1.6, 0.6, 1.6]);
   }
 }
 const mCurb = L(0xb8bec4),
@@ -125,46 +164,31 @@ function makeCarMesh(type, col) {
   box(2.24, 0.68, 2.3, mWin, 0, 1.76, 0.18, cg);
   return cg;
 }
-const laneVehicles = new Map();
-for (let ri = 0; ri < roads.length; ri++) {
-  const [a, b] = roads[ri],
-    dx = b[0] - a[0],
-    dz = b[1] - a[1],
-    len = Math.hypot(dx, dz);
-  const countPerLane = 3;
+const vehicles = [];
+paths.forEach((path, ri) => {
   for (const dir of [1, -1]) {
-    const list = [];
-    laneVehicles.set(ri + ':' + dir, list);
-    for (let k = 0; k < countPerLane; k++) {
+    for (let k = 0; k < 3; k++) {
       const mesh = makeCarMesh(0, carColors[(ri + k) % carColors.length]);
       S.add(mesh);
-      list.push({
-        ri,
+      vehicles.push({
+        path,
         dir,
-        len,
         t: 0.1 + k * 0.28,
         spd: 32 + rnd() * 8,
         mesh
       });
     }
   }
-}
+});
 function updateTraffic(dt) {
-  for (const [, list] of laneVehicles) {
-    for (const v of list) {
-      v.t += v.dir * (v.spd / v.len) * dt;
-      if (v.t > 0.95) v.t = 0.05;else if (v.t < 0.05) v.t = 0.95;
-      const [a, b] = roads[v.ri],
-        dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        nx = -dz / v.len,
-        nz = dx / v.len;
-      const vx = a[0] + dx * v.t + nx * v.dir * 6.5,
-        vz = a[1] + dz * v.t + nz * v.dir * 6.5,
-        vy = Math.max(height(vx, vz), WATER_Y + 0.6) + 0.78;
-      v.mesh.position.set(vx, vy, vz);
-      v.mesh.rotation.y = Math.atan2(dx * v.dir, dz * v.dir) + Math.PI;
-    }
+  for (const v of vehicles) {
+    v.t += v.dir * (v.spd / v.path.len) * dt;
+    if (v.t > 0.95) v.t = 0.05;else if (v.t < 0.05) v.t = 0.95;
+    const p = pathPoint(v.path, v.path.len * v.t),
+      vx = p.x - p.dz * v.dir * 6.5,
+      vz = p.z + p.dx * v.dir * 6.5;
+    v.mesh.position.set(vx, roadHeight(vx, vz) + 0.78, vz);
+    v.mesh.rotation.y = Math.atan2(p.dx * v.dir, p.dz * v.dir) + Math.PI;
   }
 }
 export { asphalt, green, hwyTex, lamp, red, roadLights, roadPoles, updateTraffic };

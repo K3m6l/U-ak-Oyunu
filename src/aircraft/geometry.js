@@ -1,6 +1,7 @@
 // Uçak parçası üreticileri: kanat/gövde loft, iniş takımı, pervane, rotor.
 import { T } from "../core/engine.js";
 import { Ph, mChrome, mDark, mRed, mTire } from "../core/materials.js";
+import { green, red } from "../world/roads.js";
 
 const PhAero = (c, s = 85, op = 1) => new T.MeshPhongMaterial({
   color: c,
@@ -198,12 +199,38 @@ function makeProp(parent, x, y, z, scale = 1, blades = 3) {
     side: T.DoubleSide,
     depthWrite: false
   });
-  pg.add(new T.Mesh(new T.CircleGeometry(2.15, 24), bm)).position.set(0, 0, 0.06);
+  const disc = new T.Mesh(new T.CircleGeometry(2.15, 24), bm);
+  disc.position.z = 0.06;
+  pg.add(disc);
   parent.add(pg);
   return {
     pg,
     bm
   };
+}
+// Jet motoru fanı. Eksen geometride z'ye çevrilir; oyun döngüsü rotation.z ile döndürür.
+function makeFan(rTop, rBottom, depth, segs) {
+  const geo = new T.CylinderGeometry(rTop, rBottom, depth, segs);
+  geo.rotateX(Math.PI / 2);
+  return new T.Mesh(geo, mDark);
+}
+// Kanadı motora/şamandıraya bağlayan dikey, aerodinamik kesitli taşıyıcı.
+// bottom ve top: { y, front (ön kenar z), chord (z boyunca uzunluk) }
+function addPylon(parent, x, bottom, top, thick, mat) {
+  parent.add(loftWing([bottom, top].map(e => ({
+    x,
+    y: e.y,
+    z: e.front + e.chord * 0.25,
+    c: e.chord,
+    t: thick,
+    rz: Math.PI / 2
+  })), mat, false, 0));
+}
+// Kanat ucu seyir ışığı: sol (side < 0) kırmızı, sağ yeşil
+function addNavLight(parent, side, radius, x, y, z) {
+  const light = new T.Mesh(new T.SphereGeometry(radius, 8, 8), side < 0 ? red : green);
+  light.position.set(x, y, z);
+  parent.add(light);
 }
 function makePilot(parent, x, y, z, helmetCol = 0x26323f) {
   const head = new T.Mesh(new T.SphereGeometry(0.26, 12, 10), Ph(helmetCol, 90));
@@ -285,4 +312,4 @@ function makeTailRotor(parent, x, y, z, radius = 1.35) {
 }
 
 // 9) TAARRUZ HELİKOPTERİ
-export { PhAero, loftFuselage, loftWing, makeGear, makeMainRotor, makePilot, makeProp, makeTailRotor };
+export { PhAero, addNavLight, addPylon, loftFuselage, loftWing, makeFan, makeGear, makeMainRotor, makePilot, makeProp, makeTailRotor };

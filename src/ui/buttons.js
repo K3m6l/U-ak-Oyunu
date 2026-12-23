@@ -6,7 +6,7 @@ import { CITIES_DATA } from "../world/data.js";
 import { generateWeatherZones } from "../world/weather.js";
 import { MISSIONS } from "../game/missions.js";
 import { computeSafeRoute, navTargetCity, setNavTarget } from "../game/navigation.js";
-import { dropWaterAction, pos, reset } from "../game/flight.js";
+import { dropWaterAction, pos, reset, setNote } from "../game/flight.js";
 import { openMenu, startCareerFlight, startGame } from "../game/session.js";
 import { drawBigMap, toggleBigMap } from "./map.js";
 
@@ -37,13 +37,13 @@ $('btnFps').onclick = () => {
 $('btnSmoke').onclick = () => {
   state.smokeMode = (state.smokeMode + 1) % 5;
   $('btnSmoke').classList.toggle('on', state.smokeMode > 0);
-  state.note = state.smokeMode ? 'Akrobasi Dumanı Açık' : 'Akrobasi Dumanı Kapalı';
+  if (!state.paused) setNote(state.smokeMode ? 'Akrobasi Dumanı Açık' : 'Akrobasi Dumanı Kapalı', 2);
 };
 $('btnDrop').onclick = () => dropWaterAction();
 $('btnMute').onclick = () => Sound.toggle();
 $('btnMenuMute').onclick = () => Sound.toggle();
 $('btnReset').onclick = () => {
-  if (state.activeContract) startCareerFlight(state.activeContract.fromCity, state.activeContract.toCity, state.activeContract.cargoKg, state.activeContract.pax, state.activeContract.reward, state.activeContract.distKm);else if (state.currentMission) startGame(MISSIONS.indexOf(state.currentMission));else reset(CITIES_DATA[state.startCityIdx]);
+  if (state.activeContract) startCareerFlight(state.activeContract.fromCity, state.activeContract.toCity, state.activeContract.cargoKg, state.activeContract.pax, state.activeContract.reward, state.activeContract.distKm);else if (state.currentMission) startGame(MISSIONS.indexOf(state.currentMission));else if (state.missionEnded) openMenu();else reset(CITIES_DATA[state.startCityIdx]);
 };
 $('btnDeadReset').onclick = () => {
   $('deadOverlay').style.display = 'none';

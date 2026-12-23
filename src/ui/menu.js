@@ -16,9 +16,10 @@ import { applySeason, applyWeather } from "../world/atmosphere.js";
 function selectAircraft(idx, forceUse = false) {
   state.previewAircraft = idx;
   const owned = career.unlocked.includes(AIRCRAFT[idx].id);
-  if (owned || forceUse) state.selectedAircraft = idx;
+  if (owned) setActivePlane(idx);else if (forceUse) state.selectedAircraft = idx;
   showPlaneModel(idx);
   updateHangarUI();
+  if (owned) buildContracts(); // yük ve ödüller seçili uçağa göre hesaplanır
 }
 
 /* --- PARTİKÜLLER, İZLER & KAZA --- */
@@ -40,14 +41,11 @@ function updateHangarUI() {
   $('planeDetailTxt').innerHTML = `<b style="color:#ffd35a;font-size:14px">${pa.name}</b><br>Maks Hız: <b>${Math.round(pa.maxSpeed * 3.6)} km/sa</b> · Kargo: <b>${pa.cargoCap.toLocaleString('tr-TR')} kg</b> · Yolcu: <b>${pa.paxCap}</b>`;
   const bb = $('btnBuyPlane');
   if (owned) {
-    bb.textContent = state.previewAircraft === state.selectedAircraft ? '✓ Aktif Uçak' : 'Bu Uçağı Seç';
+    // Sahip olunan uçak, kartına tıklanınca zaten seçilir
+    bb.textContent = '✓ Aktif Uçak';
     bb.className = 'sec';
-    bb.disabled = state.previewAircraft === state.selectedAircraft;
-    bb.onclick = () => {
-      setActivePlane(state.previewAircraft);
-      updateHangarUI();
-      buildContracts();
-    };
+    bb.disabled = true;
+    bb.onclick = null;
   } else {
     bb.textContent = `Satın Al (${pa.price.toLocaleString('tr-TR')} ₺)`;
     bb.className = 'gold';
@@ -68,6 +66,12 @@ function updateHangarUI() {
 function updateMoneyUI() {
   $('menuMoney').textContent = `💰 ${career.money.toLocaleString('tr-TR')} ₺`;
 }
+function setStartCity(idx) {
+  state.startCityIdx = idx;
+  $('selStartCity').value = $('selFreeCity').value = idx;
+  reset(CITIES_DATA[idx]);
+  buildContracts();
+}
 function renderMenu() {
   updateMoneyUI();
   const sc = $('selStartCity'),
@@ -77,18 +81,10 @@ function renderMenu() {
       sc.add(new Option(`${c.name} Havalimanı (${c.desc})`, i));
       fc.add(new Option(`${c.name} Havalimanı`, i));
     });
-    sc.value = state.startCityIdx;
-    fc.value = state.startCityIdx;
-    sc.onchange = () => {
-      state.startCityIdx = Number(sc.value);
-      reset(CITIES_DATA[state.startCityIdx]);
-      buildContracts();
-    };
-    fc.onchange = () => {
-      state.startCityIdx = Number(fc.value);
-      reset(CITIES_DATA[state.startCityIdx]);
-    };
+    sc.onchange = () => setStartCity(Number(sc.value));
+    fc.onchange = () => setStartCity(Number(fc.value));
   }
+  sc.value = fc.value = state.startCityIdx; // teslimat sonrası şehir değişmiş olabilir
   const slist = $('seasonList');
   slist.innerHTML = '';
   SEASONS.forEach((sn, idx) => {
